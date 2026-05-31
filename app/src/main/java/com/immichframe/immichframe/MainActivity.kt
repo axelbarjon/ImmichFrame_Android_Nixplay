@@ -64,6 +64,13 @@ class MainActivity : AppCompatActivity() {
     private var retrofit: Retrofit? = null
     private lateinit var apiService: Helpers.ApiService
     private lateinit var rcpServer: RpcHttpServer
+    private var activitySensor: com.immichframe.immichframe.sensors.ActivitySensor? = null
+    private val sensorRunnable = object : Runnable {
+        override fun run() {
+            activitySensor?.checkSensors()
+            handler.postDelayed(this, 1000)
+        }
+    }
     private var isWeatherTimerRunning = false
     private var useWebView = true
     private var blurredBackground = true
@@ -111,7 +118,7 @@ class MainActivity : AppCompatActivity() {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         super.onCreate(savedInstanceState)
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // No FLAG_KEEP_SCREEN_ON — PowerUtils wakelock manages screen on/off
         setContentView(R.layout.main_view)
         hideSystemUI()
 
@@ -164,6 +171,10 @@ class MainActivity : AppCompatActivity() {
             onBrightnessCommand = { brightness -> runOnUiThread { screenBrightnessAction(brightness) } },
         )
         rcpServer.start()
+
+        // Initialize motion sensor + wakelock
+        activitySensor = com.immichframe.immichframe.sensors.ActivitySensor(this)
+        handler.post(sensorRunnable)
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
         val savedUrl = prefs.getString("webview_url", "") ?: ""
@@ -719,6 +730,11 @@ class MainActivity : AppCompatActivity() {
 
                 KeyEvent.KEYCODE_DPAD_CENTER -> {
                     pauseAction()
+                    return true
+                }
+
+                KeyEvent.KEYCODE_POWER -> {
+                    activitySensor?.powerButtonPressed()
                     return true
                 }
             }

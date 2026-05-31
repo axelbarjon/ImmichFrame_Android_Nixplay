@@ -608,7 +608,24 @@ class ScreenSaverService : DreamService() {
             wakeLock = powerManager.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK, "ImmichFrame::ScreenSaverWakeLock"
             )
-            wakeLock?.acquire(120 * 60 * 1000L)
+            val duration = getWakeLockDurationMillis()
+            if (duration > 0) {
+                wakeLock?.acquire(duration)
+            }
+        }
+    }
+
+    private fun getWakeLockDurationMillis(): Long {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        val wakeLockValue = prefs.getString("wake_lock_minutes", "15") ?: "15"
+        return if (wakeLockValue == "always on") {
+            0L
+        } else {
+            try {
+                (wakeLockValue.toInt() * 60 * 1000L).coerceAtLeast(1)
+            } catch (e: NumberFormatException) {
+                120 * 60 * 1000L
+            }
         }
     }
 

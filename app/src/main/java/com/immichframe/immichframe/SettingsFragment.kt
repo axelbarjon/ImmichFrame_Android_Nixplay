@@ -11,6 +11,7 @@ import android.text.InputType
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
@@ -24,6 +25,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val chkShowCurrentDate = findPreference<SwitchPreferenceCompat>("showCurrentDate")
         val chkScreenDim = findPreference<SwitchPreferenceCompat>("screenDim")
         val txtDimTime = findPreference<EditTextPreference>("dim_time_range")
+        val wakeLockPref = findPreference<ListPreference>("wake_lock_minutes")
 
 
         //obfuscate the authSecret

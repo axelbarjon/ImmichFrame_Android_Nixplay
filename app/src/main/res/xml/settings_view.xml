@@ -51,6 +51,15 @@
             android:title="Launch Android Settings" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="WakeLock">
+        <ListPreference
+            android:defaultValue="15"
+            android:entries="@array/wake_lock_minutes"
+            android:entryValues="@array/wake_lock_minutes"
+            android:key="wake_lock_minutes"
+            android:title="Auto Sleep Timeout (minutes)" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="Interactions">
         <Preference
             android:key="interactions"
