@@ -85,11 +85,10 @@ class WidgetProvider : AppWidgetProvider() {
                         getNextImage(apiService) { imageResponse ->
                             imageResponse?.let {
                                 CoroutineScope(Dispatchers.IO).launch {
-                                    var randomBitmap =
-                                        Helpers.decodeBitmapFromBytes(it.randomImageBase64)
-
-                                    //randomBitmap = Helpers.reduceBitmapQuality(randomBitmap, maxSize)
-                                    randomBitmap = Helpers.reduceBitmapQuality(randomBitmap, 1000)
+                                    // Decode directly at widget size (sampling) instead of
+                                    // full resolution: faster and lower memory on low-end devices.
+                                    val randomBitmap =
+                                        Helpers.decodeBitmapFromBytes(it.randomImageBase64, 1000)
 
                                     withContext(Dispatchers.Main) {
                                         views.setImageViewBitmap(

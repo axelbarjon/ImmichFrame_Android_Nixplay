@@ -82,11 +82,28 @@ object Helpers {
         return result
     }
 
-    fun decodeBitmapFromBytes(data: String): Bitmap {
+    fun decodeBitmapFromBytes(data: String, targetMaxSize: Int? = null): Bitmap {
         val decodedImage = Base64.decode(data, Base64.DEFAULT)
 
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.RGB_565
+        }
+
+        if (targetMaxSize != null && targetMaxSize > 0) {
+            // Pass 1: read bounds only so we can pick a power-of-two sample size.
+            // The expensive decode then runs at display resolution instead of full
+            // source size, which is much faster and uses far less memory on
+            // low-end devices (decoding cost is proportional to output pixels).
+            options.inJustDecodeBounds = true
+            BitmapFactory.decodeByteArray(decodedImage, 0, decodedImage.size, options)
+            options.inJustDecodeBounds = false
+
+            val longest = maxOf(options.outWidth, options.outHeight)
+            var sample = 1
+            while (longest > 0 && longest / sample > targetMaxSize) {
+                sample *= 2
+            }
+            options.inSampleSize = sample
         }
 
         return BitmapFactory.decodeByteArray(decodedImage, 0, decodedImage.size, options)

@@ -220,35 +220,35 @@ class MainActivity : AppCompatActivity() {
             val height = decorView.height
             val maxSize = maxOf(width, height)
 
-            var randomBitmap = Helpers.decodeBitmapFromBytes(imageResponse.randomImageBase64)
+            // Decode directly at ~2x the screen size (sampling) instead of at full
+            // resolution: much faster and lower peak memory on low-end devices.
+            var randomBitmap = Helpers.decodeBitmapFromBytes(imageResponse.randomImageBase64, maxSize * 2)
             val thumbHashBitmap = Helpers.decodeBitmapFromBytes(imageResponse.thumbHashImageBase64)
             var isMerged = false
 
             val isPortrait = randomBitmap.height > randomBitmap.width
             if (isPortrait && serverSettings.layout == "splitview") {
                 if (portraitCache != null) {
-                    var decodedPortraitImageBitmap =
-                        Helpers.decodeBitmapFromBytes(portraitCache!!.randomImageBase64)
-                    decodedPortraitImageBitmap =
-                        Helpers.reduceBitmapQuality(decodedPortraitImageBitmap, maxSize)
-                    randomBitmap = Helpers.reduceBitmapQuality(randomBitmap, maxSize)
+                    val portraitBitmap =
+                        Helpers.decodeBitmapFromBytes(portraitCache!!.randomImageBase64, maxSize)
+                    val resizedCurrent = Helpers.reduceBitmapQuality(randomBitmap, maxSize)
+                    if (resizedCurrent !== randomBitmap) randomBitmap.recycle()
+                    randomBitmap = resizedCurrent
 
                     val colorString =
                         serverSettings.primaryColor?.takeIf { it.isNotBlank() } ?: "#FFFFFF"
                     val parsedColor = colorString.toColorInt()
 
                     randomBitmap =
-                        Helpers.mergeImages(decodedPortraitImageBitmap, randomBitmap, parsedColor)
+                        Helpers.mergeImages(portraitBitmap, randomBitmap, parsedColor)
                     isMerged = true
 
-                    decodedPortraitImageBitmap.recycle()
+                    portraitBitmap.recycle()
                 } else {
                     portraitCache = imageResponse
                     getNextImage()
                     return@launch
                 }
-            } else {
-                randomBitmap = Helpers.reduceBitmapQuality(randomBitmap, maxSize * 2)
             }
 
             withContext(Dispatchers.Main) {
