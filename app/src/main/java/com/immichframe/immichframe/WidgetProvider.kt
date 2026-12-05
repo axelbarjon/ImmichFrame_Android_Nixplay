@@ -85,10 +85,15 @@ class WidgetProvider : AppWidgetProvider() {
                         getNextImage(apiService) { imageResponse ->
                             imageResponse?.let {
                                 CoroutineScope(Dispatchers.IO).launch {
-                                    // Decode directly at widget size (sampling) instead of
-                                    // full resolution: faster and lower memory on low-end devices.
-                                    val randomBitmap =
-                                        Helpers.decodeBitmapFromBytes(it.randomImageBase64, 1000)
+                                    // Sample-decode at 2x the target so power-of-two
+                                    // sampling can't undershoot, then resize to exactly
+                                    // 1000px — the size previous versions shipped via
+                                    // RemoteViews. Avoids the full-res decode while
+                                    // keeping the IPC payload small on low-end devices.
+                                    val decoded =
+                                        Helpers.decodeBitmapFromBytes(it.randomImageBase64, 2000)
+                                    val randomBitmap = Helpers.reduceBitmapQuality(decoded, 1000)
+                                    if (randomBitmap !== decoded) decoded.recycle()
 
                                     withContext(Dispatchers.Main) {
                                         views.setImageViewBitmap(

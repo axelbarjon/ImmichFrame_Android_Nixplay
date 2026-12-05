@@ -229,8 +229,13 @@ class MainActivity : AppCompatActivity() {
             val isPortrait = randomBitmap.height > randomBitmap.width
             if (isPortrait && serverSettings.layout == "splitview") {
                 if (portraitCache != null) {
-                    val portraitBitmap =
-                        Helpers.decodeBitmapFromBytes(portraitCache!!.randomImageBase64, maxSize)
+                    // Decode at 2x the target so power-of-two sampling cannot
+                    // undershoot, then resize to exactly maxSize as before.
+                    val decodedPortrait = Helpers.decodeBitmapFromBytes(
+                        portraitCache!!.randomImageBase64, maxSize * 2
+                    )
+                    val portraitBitmap = Helpers.reduceBitmapQuality(decodedPortrait, maxSize)
+                    if (portraitBitmap !== decodedPortrait) decodedPortrait.recycle()
                     val resizedCurrent = Helpers.reduceBitmapQuality(randomBitmap, maxSize)
                     if (resizedCurrent !== randomBitmap) randomBitmap.recycle()
                     randomBitmap = resizedCurrent
