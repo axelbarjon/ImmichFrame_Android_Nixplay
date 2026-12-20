@@ -106,6 +106,22 @@ class MainActivity : AppCompatActivity() {
     }
     private var isFrameInactive: Boolean? = null
     private var isManualOverride = false
+    private val manualOverrideRunnable = object : Runnable {
+        override fun run() {
+            // Bound the power-button override: if the screen is still up after the grace
+            // period, re-evaluate the schedule and sleep again if it is still inactive hours.
+            if (!isManualOverride) return
+            isManualOverride = false
+            val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+            val shouldBeActive =
+                !prefs.getBoolean("activeTimes", false) ||
+                    Helpers.isActiveNow(
+                        Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null)),
+                        Calendar.getInstance()
+                    )
+            setFrameActive(shouldBeActive)
+        }
+    }
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -184,7 +200,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         rcpServer = RpcHttpServer(
-            onFrameActiveCommand = { active -> runOnUiThread { setFrameActive(active) } },
+            onFrameActiveCommand = { active ->
+                runOnUiThread {
+                    // An external "on" (e.g. a motion/presence automation) must not override
+                    // the active schedule: outside active hours, keep the frame asleep.
+                    if (active) {
+                        val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                        val schedule = Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null))
+                        if (prefs.getBoolean("activeTimes", false) &&
+                            !Helpers.isActiveNow(schedule, Calendar.getInstance())
+                        ) {
+                            checkActiveTime()
+                        } else {
+                            setFrameActive(true)
+                        }
+                    } else {
+                        setFrameActive(false)
+                    }
+                }
+            },
             onNextCommand = { runOnUiThread { nextAction() } },
             onPreviousCommand = { runOnUiThread { previousAction() } },
             onPauseCommand = { runOnUiThread { pauseAction() } },
@@ -900,11 +934,13 @@ class MainActivity : AppCompatActivity() {
         // user turns the screen on, temporarily show the frame without forcing it to stay on.
         if (isFrameInactive == true && !isManualOverride) {
             isManualOverride = true
+            handler.postDelayed(manualOverrideRunnable, 60000)
             showFrameTemporarily()
         }
     }
 
     private fun onScreenTurnedOff() {
+        handler.removeCallbacks(manualOverrideRunnable)
         // The manual override ended (screen timed out or was turned off); re-evaluate the
         // current schedule before deciding whether to sleep again. The user may have disabled
         // Active Times or a new active period may have started while they were viewing.
