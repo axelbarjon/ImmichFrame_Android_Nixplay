@@ -82,31 +82,36 @@ object Helpers {
         return result
     }
 
-    fun decodeBitmapFromBytes(data: String, targetMaxSize: Int? = null): Bitmap {
-        val decodedImage = Base64.decode(data, Base64.DEFAULT)
+    // Returns null on corrupt/undecodable data instead of crashing the caller.
+    fun decodeBitmapFromBytes(data: String, targetMaxSize: Int? = null): Bitmap? {
+        return try {
+            val decodedImage = Base64.decode(data, Base64.DEFAULT)
 
-        val options = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
-        }
-
-        if (targetMaxSize != null && targetMaxSize > 0) {
-            // Pass 1: read bounds only so we can pick a power-of-two sample size.
-            // The expensive decode then runs at display resolution instead of full
-            // source size, which is much faster and uses far less memory on
-            // low-end devices (decoding cost is proportional to output pixels).
-            options.inJustDecodeBounds = true
-            BitmapFactory.decodeByteArray(decodedImage, 0, decodedImage.size, options)
-            options.inJustDecodeBounds = false
-
-            val longest = maxOf(options.outWidth, options.outHeight)
-            var sample = 1
-            while (longest > 0 && longest / sample > targetMaxSize) {
-                sample *= 2
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.RGB_565
             }
-            options.inSampleSize = sample
-        }
 
-        return BitmapFactory.decodeByteArray(decodedImage, 0, decodedImage.size, options)
+            if (targetMaxSize != null && targetMaxSize > 0) {
+                // Pass 1: read bounds only so we can pick a power-of-two sample size.
+                // The expensive decode then runs at display resolution instead of full
+                // source size, which is much faster and uses far less memory on
+                // low-end devices (decoding cost is proportional to output pixels).
+                options.inJustDecodeBounds = true
+                BitmapFactory.decodeByteArray(decodedImage, 0, decodedImage.size, options)
+                options.inJustDecodeBounds = false
+
+                val longest = maxOf(options.outWidth, options.outHeight)
+                var sample = 1
+                while (longest > 0 && longest / sample > targetMaxSize) {
+                    sample *= 2
+                }
+                options.inSampleSize = sample
+            }
+
+            BitmapFactory.decodeByteArray(decodedImage, 0, decodedImage.size, options)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun reduceBitmapQuality(bitmap: Bitmap, maxSize: Int = 1000): Bitmap {
@@ -115,8 +120,8 @@ object Helpers {
 
         // Calculate new dimensions while maintaining aspect ratio
         val scaleFactor = maxSize.toFloat() / width.coerceAtLeast(height)
-        val newWidth = (width * scaleFactor).toInt()
-        val newHeight = (height * scaleFactor).toInt()
+        val newWidth = (width * scaleFactor).toInt().coerceAtLeast(1)
+        val newHeight = (height * scaleFactor).toInt().coerceAtLeast(1)
 
         val resizedBitmap = bitmap.scale(newWidth, newHeight)
 

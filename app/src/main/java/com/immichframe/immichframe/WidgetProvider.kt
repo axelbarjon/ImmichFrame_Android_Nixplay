@@ -92,6 +92,7 @@ class WidgetProvider : AppWidgetProvider() {
                                     // keeping the IPC payload small on low-end devices.
                                     val decoded =
                                         Helpers.decodeBitmapFromBytes(it.randomImageBase64, 2000)
+                                            ?: return@launch
                                     val randomBitmap = Helpers.reduceBitmapQuality(decoded, 1000)
                                     if (randomBitmap !== decoded) decoded.recycle()
 

@@ -176,8 +176,15 @@ class ScreenSaverService : DreamService() {
 
             // Decode directly at ~2x the screen size (sampling) instead of at full
             // resolution: much faster and lower peak memory on low-end devices.
-            var randomBitmap = Helpers.decodeBitmapFromBytes(imageResponse.randomImageBase64, maxSize * 2)
+            // With zoom enabled the view scales to 1.2x, so aim higher: sampling
+            // only guarantees the result lands in (target/2, target], and a 3x
+            // target keeps the zoomed view above screen resolution.
+            val decodeTarget = maxSize * if (serverSettings.imageZoom) 3 else 2
+            var randomBitmap = Helpers.decodeBitmapFromBytes(
+                imageResponse.randomImageBase64, decodeTarget
+            ) ?: return@launch
             val thumbHashBitmap = Helpers.decodeBitmapFromBytes(imageResponse.thumbHashImageBase64)
+                ?: return@launch
             var isMerged = false
 
             val isPortrait = randomBitmap.height > randomBitmap.width
@@ -187,7 +194,7 @@ class ScreenSaverService : DreamService() {
                     // undershoot, then resize to exactly maxSize as before.
                     val decodedPortrait = Helpers.decodeBitmapFromBytes(
                         portraitCache!!.randomImageBase64, maxSize * 2
-                    )
+                    ) ?: return@launch
                     val portraitBitmap = Helpers.reduceBitmapQuality(decodedPortrait, maxSize)
                     if (portraitBitmap !== decodedPortrait) decodedPortrait.recycle()
                     val resizedCurrent = Helpers.reduceBitmapQuality(randomBitmap, maxSize)
