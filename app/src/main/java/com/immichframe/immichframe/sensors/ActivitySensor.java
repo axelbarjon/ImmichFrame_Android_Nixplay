@@ -13,10 +13,10 @@ import java.io.File;
 public class ActivitySensor {
     private static final String TAG = "ActivitySensor";
     private final SensorPoller instance;
-    private final PowerUtils powerUtils;
+    private final SensorServiceCallback callback;
 
-    public ActivitySensor(Context context) {
-        powerUtils = new PowerUtils(context);
+    public ActivitySensor(Context context, SensorServiceCallback callback) {
+        this.callback = callback;
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         if (new File("/etc/nix.model").exists()) {
             instance = new SensorPoller(new MotionSensor(), prefs);
@@ -27,23 +27,10 @@ public class ActivitySensor {
         }
     }
 
-    private final SensorServiceCallback sensorServiceCallback = new SensorServiceCallback() {
-        @Override
-        public void sleep() {
-            powerUtils.goToSleep();
-        }
-
-        @Override
-        public void wakeUp() {
-            instance.resetMotionSensor();
-            powerUtils.wakeUp();
-        }
-    };
-
     public void checkSensors() {
         try {
             Thread.currentThread().setPriority(10);
-            instance.checkIfActivityDetected(sensorServiceCallback);
+            instance.checkIfActivityDetected(callback);
         } catch (SecurityException e2) {
             Log.e(TAG, "SecurityException checking sensors: " + e2.toString());
         }
@@ -52,9 +39,9 @@ public class ActivitySensor {
     public void powerButtonPressed() {
         if (instance.isSleepModeActive()) {
             instance.resetMotionSensor();
-            powerUtils.wakeUp();
+            callback.wakeUp();
         } else {
-            powerUtils.goToSleep();
+            callback.sleep();
         }
     }
 

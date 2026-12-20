@@ -12,7 +12,6 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Toast
 import androidx.preference.EditTextPreference
-import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
@@ -30,9 +29,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val chkActiveTimes = findPreference<SwitchPreferenceCompat>("activeTimes")
         val editActiveSchedule = findPreference<Preference>("active_schedule_edit")
         val adminActiveSchedule = findPreference<Preference>("active_schedule_admin")
-        val chkScreenDim = findPreference<SwitchPreferenceCompat>("screenDim")
-        val txtDimTime = findPreference<EditTextPreference>("dim_time_range")
-        val wakeLockPref = findPreference<ListPreference>("wake_lock_minutes")
 
 
         //obfuscate the authSecret

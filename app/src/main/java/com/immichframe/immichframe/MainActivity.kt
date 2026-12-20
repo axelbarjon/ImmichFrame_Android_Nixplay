@@ -72,12 +72,44 @@ class MainActivity : AppCompatActivity() {
     private var retrofit: Retrofit? = null
     private lateinit var apiService: Helpers.ApiService
     private lateinit var rcpServer: RpcHttpServer
+    // Presence-driven sleep during active hours: set when the motion sensor sees no activity
+    // for wake_lock_minutes, or by an external /off command. Distinct from schedule-driven
+    // inactivity so checkActiveTime() does not immediately wake the frame again.
+    private var presenceDimmed = false
     private var activitySensor: com.immichframe.immichframe.sensors.ActivitySensor? = null
     private val sensorRunnable = object : Runnable {
         override fun run() {
             activitySensor?.checkSensors()
             handler.postDelayed(this, 1000)
         }
+    }
+    private val sensorCallback = object : com.immichframe.immichframe.sensors.SensorServiceCallback {
+        override fun sleep() {
+            // Presence sleep only applies within an active window; the schedule handles
+            // inactive hours itself.
+            if (isInActiveHours() && !presenceDimmed) {
+                presenceDimmed = true
+                setFrameActive(false)
+            }
+        }
+
+        override fun wakeUp() {
+            // SensorPoller calls this on every motion detection; only act when presence
+            // actually put the frame to sleep during active hours.
+            if (isInActiveHours() && presenceDimmed) {
+                presenceDimmed = false
+                activitySensor?.resetMotionSensor()
+                setFrameActive(true)
+            }
+        }
+    }
+    private fun isInActiveHours(): Boolean {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+        return !prefs.getBoolean("activeTimes", false) ||
+            Helpers.isActiveNow(
+                Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null)),
+                Calendar.getInstance()
+            )
     }
     private var isWeatherTimerRunning = false
     private var useWebView = true
@@ -126,7 +158,7 @@ class MainActivity : AppCompatActivity() {
                         Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null)),
                         Calendar.getInstance()
                     )
-            setFrameActive(shouldBeActive)
+            setFrameActive(shouldBeActive && !presenceDimmed)
         }
     }
     private val screenStateReceiver = object : BroadcastReceiver() {
@@ -152,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         super.onCreate(savedInstanceState)
 
-        // No FLAG_KEEP_SCREEN_ON — PowerUtils wakelock manages screen on/off
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.main_view)
         hideSystemUI()
 
@@ -219,9 +251,14 @@ class MainActivity : AppCompatActivity() {
                         ) {
                             checkActiveTime()
                         } else {
+                            presenceDimmed = false
                             setFrameActive(true)
                         }
                     } else {
+                        // External /off (e.g. a presence automation reporting no activity): stay off
+                        // during active hours until the next /on, instead of being re-woken by the
+                        // periodic schedule check.
+                        presenceDimmed = true
                         setFrameActive(false)
                     }
                 }
@@ -242,8 +279,8 @@ class MainActivity : AppCompatActivity() {
             },
         )
 
-        // Initialize motion sensor + wakelock
-        activitySensor = com.immichframe.immichframe.sensors.ActivitySensor(this)
+        // Initialize motion sensor (sleep/wake routed through setFrameActive above)
+        activitySensor = com.immichframe.immichframe.sensors.ActivitySensor(this, sensorCallback)
         handler.post(sensorRunnable)
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
@@ -604,6 +641,7 @@ class MainActivity : AppCompatActivity() {
             handler.post(activeCheckRunnable)
         } else {
             handler.removeCallbacks(activeCheckRunnable)
+            presenceDimmed = false
             if (isFrameInactive != false) {
                 setFrameActive(true)
             }
@@ -868,9 +906,12 @@ class MainActivity : AppCompatActivity() {
         val schedule = Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null))
         val shouldBeActive = Helpers.isActiveNow(schedule, Calendar.getInstance())
 
-        if (shouldBeActive && isFrameInactive != false) {
+        if (shouldBeActive && isFrameInactive != false && !presenceDimmed) {
             setFrameActive(true)
         } else if (!shouldBeActive) {
+            // Presence sleep only applies within an active window; clear it so the frame
+            // wakes normally at the next active start.
+            presenceDimmed = false
             if (isFrameInactive != true) {
                 setFrameActive(false)
             } else {
@@ -967,7 +1008,7 @@ class MainActivity : AppCompatActivity() {
             val schedule = Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null))
             val shouldBeActive =
                 !activeTimes || Helpers.isActiveNow(schedule, Calendar.getInstance())
-            setFrameActive(shouldBeActive)
+            setFrameActive(shouldBeActive && !presenceDimmed)
         }
     }
 
@@ -1093,6 +1134,7 @@ class MainActivity : AppCompatActivity() {
         } else if (isFrameInactive != false) {
             // Active Times was turned off while the frame was asleep: restore it and drop any
             // pending wake alarm so disabling the feature fully clears its side effects.
+            presenceDimmed = false
             cancelWakeAlarm()
             setFrameActive(true)
         }
