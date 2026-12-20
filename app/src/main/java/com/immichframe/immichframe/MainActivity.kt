@@ -86,8 +86,11 @@ class MainActivity : AppCompatActivity() {
     private val sensorCallback = object : com.immichframe.immichframe.sensors.SensorServiceCallback {
         override fun sleep() {
             // Presence sleep only applies within an active window; the schedule handles
-            // inactive hours itself.
-            if (isInActiveHours() && !presenceDimmed) {
+            // inactive hours itself. Reset the poller there so the idle countdown starts
+            // fresh when the active window opens instead of re-sleeping within a second.
+            if (!isInActiveHours()) {
+                activitySensor?.resetMotionSensor()
+            } else if (!presenceDimmed) {
                 presenceDimmed = true
                 setFrameActive(false)
             }
@@ -96,7 +99,7 @@ class MainActivity : AppCompatActivity() {
         override fun wakeUp() {
             // SensorPoller calls this on every motion detection; only act when presence
             // actually put the frame to sleep during active hours.
-            if (isInActiveHours() && presenceDimmed) {
+            if (presenceDimmed && isInActiveHours()) {
                 presenceDimmed = false
                 activitySensor?.resetMotionSensor()
                 setFrameActive(true)
@@ -151,14 +154,7 @@ class MainActivity : AppCompatActivity() {
             // period, re-evaluate the schedule and sleep again if it is still inactive hours.
             if (!isManualOverride) return
             isManualOverride = false
-            val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
-            val shouldBeActive =
-                !prefs.getBoolean("activeTimes", false) ||
-                    Helpers.isActiveNow(
-                        Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null)),
-                        Calendar.getInstance()
-                    )
-            setFrameActive(shouldBeActive && !presenceDimmed)
+            setFrameActive(isInActiveHours() && !presenceDimmed)
         }
     }
     private val screenStateReceiver = object : BroadcastReceiver() {
@@ -244,15 +240,14 @@ class MainActivity : AppCompatActivity() {
                     // An external "on" (e.g. a motion/presence automation) must not override
                     // the active schedule: outside active hours, keep the frame asleep.
                     if (active) {
-                        val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
-                        val schedule = Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null))
-                        if (prefs.getBoolean("activeTimes", false) &&
-                            !Helpers.isActiveNow(schedule, Calendar.getInstance())
-                        ) {
-                            checkActiveTime()
-                        } else {
+                        // An external "on" (e.g. a motion/presence automation) must not
+                        // override the active schedule: outside active hours, keep asleep.
+                        if (isInActiveHours()) {
                             presenceDimmed = false
+                            activitySensor?.resetMotionSensor()
                             setFrameActive(true)
+                        } else {
+                            checkActiveTime()
                         }
                     } else {
                         // External /off (e.g. a presence automation reporting no activity): stay off
@@ -849,12 +844,9 @@ class MainActivity : AppCompatActivity() {
                     pauseAction()
                     return true
                 }
-
-                KeyEvent.KEYCODE_POWER -> {
-                    activitySensor?.powerButtonPressed()
-                    return true
-                }
             }
+            // KEYCODE_POWER is deliberately not intercepted: the system toggles the
+            // screen and screenStateReceiver handles the manual-override flow.
             if (!useWebView) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -979,8 +971,9 @@ class MainActivity : AppCompatActivity() {
                 setShowWhenLocked(false)
                 setTurnScreenOn(false)
             }
-            // Wake the device back up at the next scheduled active time
-            scheduleWakeAlarm()
+            // Arm the wake alarm only for schedule-driven sleep; a presence sleep during
+            // active hours would otherwise arm a wake for the next minute (already active).
+            if (!isInActiveHours()) scheduleWakeAlarm()
             // Actively turn the screen off and sleep the device (requires device admin)
             lockDeviceIfPossible()
         }
@@ -1003,12 +996,7 @@ class MainActivity : AppCompatActivity() {
         // Active Times or a new active period may have started while they were viewing.
         if (isManualOverride) {
             isManualOverride = false
-            val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
-            val activeTimes = prefs.getBoolean("activeTimes", false)
-            val schedule = Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null))
-            val shouldBeActive =
-                !activeTimes || Helpers.isActiveNow(schedule, Calendar.getInstance())
-            setFrameActive(shouldBeActive && !presenceDimmed)
+            setFrameActive(isInActiveHours() && !presenceDimmed)
         }
     }
 

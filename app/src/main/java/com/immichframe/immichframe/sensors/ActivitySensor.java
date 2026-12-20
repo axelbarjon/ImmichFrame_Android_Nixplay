@@ -29,19 +29,9 @@ public class ActivitySensor {
 
     public void checkSensors() {
         try {
-            Thread.currentThread().setPriority(10);
             instance.checkIfActivityDetected(callback);
-        } catch (SecurityException e2) {
-            Log.e(TAG, "SecurityException checking sensors: " + e2.toString());
-        }
-    }
-
-    public void powerButtonPressed() {
-        if (instance.isSleepModeActive()) {
-            instance.resetMotionSensor();
-            callback.wakeUp();
-        } else {
-            callback.sleep();
+        } catch (SecurityException e) {
+            Log.e(TAG, "SecurityException checking sensors: " + e);
         }
     }
 
