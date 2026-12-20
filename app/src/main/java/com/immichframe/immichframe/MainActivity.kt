@@ -222,12 +222,10 @@ class MainActivity : AppCompatActivity() {
 
             // Decode directly at ~2x the screen size (sampling) instead of at full
             // resolution: much faster and lower peak memory on low-end devices.
-            // With zoom enabled the view scales to 1.2x, so aim higher: sampling
-            // only guarantees the result lands in (target/2, target], and a 3x
-            // target keeps the zoomed view above screen resolution.
-            val decodeTarget = maxSize * if (serverSettings.imageZoom) 3 else 2
+            // Sampling lands in (maxSize, 2*maxSize], so the image always covers
+            // the screen, with up to 4x fewer decoded pixels than full resolution.
             var randomBitmap = Helpers.decodeBitmapFromBytes(
-                imageResponse.randomImageBase64, decodeTarget
+                imageResponse.randomImageBase64, maxSize * 2
             ) ?: return@launch
             val thumbHashBitmap = Helpers.decodeBitmapFromBytes(imageResponse.thumbHashImageBase64)
                 ?: return@launch
